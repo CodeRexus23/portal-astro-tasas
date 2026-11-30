@@ -754,11 +754,15 @@
             <i data-lucide="unlock" class="w-4 h-4"></i>
             <span>Entrar al Panel de Control</span>
           </button>
-          <div class="text-center pt-2">
+          <div class="flex items-center justify-between pt-2">
+            <button type="button" onclick="handleForgotPortalPassword()" class="text-xs font-semibold text-sky-400 hover:text-sky-300 hover:underline transition">
+              Olvidé mi contraseña
+            </button>
             <button type="button" onclick="switchView('public')" class="text-xs text-slate-400 hover:text-slate-200 transition">
               ← Volver al sitio público
             </button>
           </div>
+          <div id="portal-forgot-feedback" class="hidden p-3 rounded-xl text-xs"></div>
         </form>
       </div>
     </div>
@@ -1197,11 +1201,24 @@
               <form onsubmit="handleChangeAdminPassword(event)" class="space-y-3.5">
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Nueva Clave Maestra</label>
-                  <input id="adm-new-password" type="password" placeholder="Mínimo 4 caracteres" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white font-mono" required />
+                  <div class="relative">
+                    <input id="adm-new-password" type="password" placeholder="Mínimo 4 caracteres" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white font-mono" required />
+                    <button type="button" onclick="toggleFieldPasswordVisibility('adm-new-password', 'adm-new-pass-eye')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1">
+                      <i id="adm-new-pass-eye" data-lucide="eye" class="w-4 h-4"></i>
+                    </button>
+                  </div>
                 </div>
                 <button type="submit" class="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-slate-950 bg-amber-400 hover:bg-amber-300 transition">
                   Actualizar Clave
                 </button>
+              </form>
+
+              <form onsubmit="handleSavePortalRecoveryEmail(event)" class="space-y-2.5 pt-4 mt-4 border-t border-slate-800/80">
+                <label class="block text-xs font-semibold text-slate-300">Correo Personal de Recuperación</label>
+                <div class="flex gap-2">
+                  <input id="adm-recovery-email" type="email" required placeholder="tu-correo@gmail.com" class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+                  <button type="submit" class="px-3.5 py-2 rounded-xl font-bold text-xs text-slate-950 bg-sky-400 hover:bg-sky-300 transition shrink-0">Guardar</button>
+                </div>
               </form>
             </div>
 
@@ -1210,6 +1227,22 @@
               <button onclick="syncLiveRatesFromAPIs(true)" class="text-sky-400 hover:text-sky-300 font-semibold">Refrescar tasas</button>
             </div>
           </div>
+        </div>
+
+        <!-- Tarjeta 3C: Dispositivos Seguros (Acceso Automático sin contraseña) -->
+        <div class="glass-card rounded-3xl p-6 border border-sky-500/30 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-white">Dispositivos Seguros (Acceso Automático)</h2>
+              <p class="text-xs text-slate-400">Marca este teléfono o PC como dispositivo de confianza para entrar al Panel Admin sin escribir la contraseña cada vez.</p>
+            </div>
+            <span id="portal-trusted-device-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">No verificado</span>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="portal-trusted-device-label" type="text" placeholder="Nombre del dispositivo (ej. Mi Teléfono)" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+            <button type="button" onclick="trustCurrentPortalDevice()" class="px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-600 hover:bg-emerald-500 transition whitespace-nowrap">Marcar como Dispositivo Seguro</button>
+          </div>
+          <div id="portal-trusted-devices-list" class="space-y-2 pt-1"></div>
         </div>
       </div>
 

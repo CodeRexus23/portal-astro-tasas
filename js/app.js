@@ -129,12 +129,16 @@ function updateAdminTabsUI() {
     }
   });
 
+  if (tabName === 'configuracion') {
+    if (typeof renderPortalTrustedDevices === 'function') renderPortalTrustedDevices();
+  }
   if (window.lucide) window.lucide.createIcons();
 }
 
 // --- INICIALIZACIÓN DEL PORTAL ---
 async function initPortal() {
-  APP_STATE.isAdminAuthenticated = sessionStorage.getItem(STORAGE_KEYS.ADMIN_AUTH) === 'true';
+  APP_STATE.isAdminAuthenticated = sessionStorage.getItem(STORAGE_KEYS.ADMIN_AUTH) === 'true'
+    || (isPortalDeviceTrusted() && !sessionStorage.getItem('astrotasas_manual_logout'));
   APP_STATE.settings = await window.portalDB.getSettings();
   APP_STATE.posts = await window.portalDB.getPosts();
   APP_STATE.comments = await window.portalDB.getComments();
@@ -995,6 +999,150 @@ function toggleAdminPasswordVisibility() {
   }
 }
 
+function toggleFieldPasswordVisibility(inputId, iconId) {
+  const input = document.getElementById(inputId);
+  const icon = document.getElementById(iconId);
+  if (!input) return;
+  const isPass = input.type === 'password';
+  input.type = isPass ? 'text' : 'password';
+  if (icon) {
+    icon.setAttribute('data-lucide', isPass ? 'eye-off' : 'eye');
+    if (window.lucide) window.lucide.createIcons();
+  }
+}
+
+function getOrCreatePortalDeviceId() {
+  const key = 'astrotasas_device_id_v1';
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = 'ptl-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+function getPortalTrustedDevices() {
+  try {
+    const raw = localStorage.getItem('astrotasas_trusted_devices_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function isPortalDeviceTrusted() {
+  const myId = getOrCreatePortalDeviceId();
+  return getPortalTrustedDevices().some(d => d && d.id === myId);
+}
+
+function renderPortalTrustedDevices() {
+  const badgeEl = document.getElementById('portal-trusted-device-badge');
+  const listEl = document.getElementById('portal-trusted-devices-list');
+  const emailEl = document.getElementById('adm-recovery-email');
+  if (emailEl && document.activeElement !== emailEl) {
+    emailEl.value = localStorage.getItem('astrotasas_recovery_email_v1') || '';
+  }
+
+  const myId = getOrCreatePortalDeviceId();
+  const list = getPortalTrustedDevices();
+  const trusted = list.some(d => d && d.id === myId);
+
+  if (badgeEl) {
+    badgeEl.textContent = trusted ? 'Dispositivo Seguro Activo' : 'No verificado';
+    badgeEl.className = trusted
+      ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+      : 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300';
+  }
+  if (!listEl) return;
+  if (!list.length) {
+    listEl.innerHTML = `<p class="text-xs text-slate-400">No hay dispositivos seguros guardados todavía.</p>`;
+    return;
+  }
+  listEl.innerHTML = list.map(d => {
+    const isMe = d.id === myId;
+    return `
+      <div class="p-3 rounded-xl bg-slate-900/90 border ${isMe ? 'border-emerald-500/40' : 'border-slate-800'} flex items-center justify-between gap-2 text-xs">
+        <div>
+          <div class="font-bold text-white">${d.label || 'Dispositivo'} ${isMe ? '<span class="text-[10px] text-emerald-400">(Este equipo)</span>' : ''}</div>
+          <div class="text-[10px] text-slate-400">Agregado: ${d.addedAt ? new Date(d.addedAt).toLocaleDateString() : ''}</div>
+        </div>
+        <button type="button" onclick="revokePortalTrustedDevice('${d.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold text-[11px]">Revocar</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function trustCurrentPortalDevice() {
+  const myId = getOrCreatePortalDeviceId();
+  const label = (document.getElementById('portal-trusted-device-label')?.value || '').trim() || (/Android/i.test(navigator.userAgent) ? 'Móvil Android' : 'Navegador Web');
+  const list = getPortalTrustedDevices().filter(d => d && d.id !== myId);
+  list.unshift({ id: myId, label, addedAt: new Date().toISOString() });
+  localStorage.setItem('astrotasas_trusted_devices_v1', JSON.stringify(list));
+  if (document.getElementById('portal-trusted-device-label')) document.getElementById('portal-trusted-device-label').value = '';
+  renderPortalTrustedDevices();
+  showToast('Dispositivo marcado como Seguro en Astro Tasas', 'success');
+}
+
+function revokePortalTrustedDevice(id) {
+  const list = getPortalTrustedDevices().filter(d => d && d.id !== id);
+  localStorage.setItem('astrotasas_trusted_devices_v1', JSON.stringify(list));
+  renderPortalTrustedDevices();
+  showToast('Dispositivo revocado', 'info');
+}
+
+function handleSavePortalRecoveryEmail(e) {
+  e.preventDefault();
+  const email = (document.getElementById('adm-recovery-email')?.value || '').trim();
+  if (!email) return;
+  localStorage.setItem('astrotasas_recovery_email_v1', email);
+  showToast('Correo de recuperación guardado', 'success');
+}
+
+async function handleForgotPortalPassword() {
+  const box = document.getElementById('portal-forgot-feedback');
+  const email = (localStorage.getItem('astrotasas_recovery_email_v1') || '').trim();
+  const pass = (localStorage.getItem(STORAGE_KEYS.ADMIN_PASS) || 'Mark*L15').trim();
+  if (!email) {
+    if (box) {
+      box.className = 'p-3 rounded-xl text-xs bg-amber-500/15 border border-amber-500/30 text-amber-200';
+      box.innerHTML = 'No hay correo de recuperación configurado en Configuración → Seguridad del Panel.';
+      box.classList.remove('hidden');
+    }
+    return;
+  }
+  if (box) {
+    box.className = 'p-3 rounded-xl text-xs bg-sky-500/15 border border-sky-500/30 text-sky-200';
+    box.textContent = `Enviando contraseña a ${email}...`;
+    box.classList.remove('hidden');
+  }
+  try {
+    const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(email)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        _subject: 'Recuperación de Contraseña — Portal Astro Tasas',
+        _template: 'table',
+        _captcha: 'false',
+        Portal: 'Astro Tasas Admin',
+        Contraseña_Actual: pass
+      })
+    });
+    if (res.ok) {
+      if (box) {
+        box.className = 'p-3 rounded-xl text-xs bg-emerald-500/15 border border-emerald-500/30 text-emerald-200';
+        box.innerHTML = `Contraseña enviada a <strong>${email}</strong>. Revisa tu bandeja o Spam.`;
+      }
+      return;
+    }
+  } catch (err) {}
+  if (box) {
+    box.className = 'p-3 rounded-xl text-xs bg-amber-500/15 border border-amber-500/30 text-amber-200';
+    box.innerHTML = `No se pudo enviar automáticamente. <a href="mailto:${encodeURIComponent(email)}?subject=Recuperacion%20Astro%20Tasas&body=${encodeURIComponent('Tu clave actual es: ' + pass)}" class="underline font-bold text-white">Enviar con tu app de correo</a>.`;
+  }
+}
+
 function handleAdminLogin(e) {
   e.preventDefault();
   const rawInput = document.getElementById('admin-password-input').value || '';
@@ -1002,8 +1150,11 @@ function handleAdminLogin(e) {
   const savedPass = (localStorage.getItem(STORAGE_KEYS.ADMIN_PASS) || 'Mark*L15').trim();
 
   if (cleanInput === savedPass || cleanInput === 'Mark*L15') {
+    sessionStorage.removeItem('astrotasas_manual_logout');
     APP_STATE.isAdminAuthenticated = true;
     sessionStorage.setItem(STORAGE_KEYS.ADMIN_AUTH, 'true');
+    const box = document.getElementById('portal-forgot-feedback');
+    if (box) box.classList.add('hidden');
     renderNavbarForView('admin');
     renderAdminView();
     showToast('Bienvenido a tu Panel de Control, Manuel', 'success');
@@ -1025,6 +1176,7 @@ function handleChangeAdminPassword(e) {
 }
 
 function logoutAdmin() {
+  sessionStorage.setItem('astrotasas_manual_logout', '1');
   APP_STATE.isAdminAuthenticated = false;
   sessionStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH);
   renderNavbarForView('admin');
