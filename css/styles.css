@@ -618,8 +618,10 @@ footer.foot button:hover {
 @media (max-width: 900px) {
   .sl-nav {
     padding: 14px 16px;
+    justify-content: flex-end;
   }
   .sl-nav-left {
+    display: none;
     gap: 12px;
   }
   .nav-hide-mob {
