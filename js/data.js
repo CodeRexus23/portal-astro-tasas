@@ -14,7 +14,16 @@ const STORAGE_KEYS = {
   ADMIN_AUTH: 'astrotasas_admin_session_v1',
   ADMIN_PASS: 'astrotasas_admin_pass_v1',
   DEVICE_INSTALL_TOKEN: 'astrotasas_verified_device_token_v1',
-  MIRRORS: 'astrotasas_apk_mirrors_v1'
+  MIRRORS: 'astrotasas_apk_mirrors_v1',
+  WEB_APP_CFG: 'astrotasas_web_app_cfg_v1'
+};
+
+const DEFAULT_WEB_APP_CFG = {
+  enabled: false,
+  url: '',
+  label: 'Abrir App Web',
+  badge: 'iPhone / PC / Sin instalar',
+  mode: 'both'
 };
 
 // Nubes y Servidores de Descarga por Defecto (Multinube Dinámica)
@@ -615,6 +624,67 @@ class PortalDataService {
       }
     }
     return cleanList;
+  }
+
+  // --- CONFIGURACIÓN DE APP WEB VS APP APK ---
+  async getWebAppConfig() {
+    if (this.isCloudConnected) {
+      try {
+        const { data, error } = await this.supabase
+          .from('app_settings')
+          .select('apk_url')
+          .eq('id', 3)
+          .maybeSingle();
+
+        if (!error && data && data.apk_url) {
+          const parsed = JSON.parse(data.apk_url);
+          if (parsed && typeof parsed === 'object') {
+            const merged = { ...DEFAULT_WEB_APP_CFG, ...parsed };
+            localStorage.setItem(STORAGE_KEYS.WEB_APP_CFG, JSON.stringify(merged));
+            return merged;
+          }
+        }
+      } catch (e) {}
+    }
+
+    try {
+      const local = localStorage.getItem(STORAGE_KEYS.WEB_APP_CFG);
+      if (local) return { ...DEFAULT_WEB_APP_CFG, ...JSON.parse(local) };
+    } catch (e) {}
+
+    return { ...DEFAULT_WEB_APP_CFG };
+  }
+
+  async saveWebAppConfig(cfg) {
+    const cleanCfg = {
+      enabled: Boolean(cfg && cfg.enabled),
+      url: String((cfg && cfg.url) || '').trim(),
+      label: String((cfg && cfg.label) || DEFAULT_WEB_APP_CFG.label).trim() || DEFAULT_WEB_APP_CFG.label,
+      badge: String((cfg && cfg.badge) || DEFAULT_WEB_APP_CFG.badge).trim() || DEFAULT_WEB_APP_CFG.badge,
+      mode: ['both', 'apk', 'web'].includes(cfg && cfg.mode) ? cfg.mode : 'both'
+    };
+    localStorage.setItem(STORAGE_KEYS.WEB_APP_CFG, JSON.stringify(cleanCfg));
+
+    if (this.isCloudConnected) {
+      try {
+        await this.supabase
+          .from('app_settings')
+          .upsert({
+            id: 3,
+            app_version: '2.5.6',
+            apk_provider: 'WEB_APP_CONFIG',
+            apk_url: JSON.stringify(cleanCfg),
+            apk_size: 'Web App',
+            apk_updated_at: 'Actualizado',
+            apk_changelog: 'Configuración de App Web y selector APK/Web',
+            telegram_url: 'https://t.me/+A6xwBk-NT_Y1NGRh',
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' });
+      } catch (e) {
+        console.warn('Error guardando configuración App Web en Supabase:', e);
+      }
+    }
+    return cleanCfg;
   }
 
   // --- COMENTARIOS Y SUGERENCIAS DE LA COMUNIDAD (CON PUNTAJE DE 5 ESTRELLAS) ---

@@ -8,6 +8,7 @@ const APP_STATE = {
   adminTab: 'publico',   // 'publico' | 'comentarios' | 'configuracion'
   adminPublicSubTab: 'apk', // 'apk' | 'notificaciones' | 'blog'
   settings: null,
+  webAppConfig: null,
   posts: [],
   comments: [],
   notifications: [],
@@ -140,6 +141,7 @@ async function initPortal() {
   APP_STATE.isAdminAuthenticated = sessionStorage.getItem(STORAGE_KEYS.ADMIN_AUTH) === 'true'
     || (isPortalDeviceTrusted() && !sessionStorage.getItem('astrotasas_manual_logout'));
   APP_STATE.settings = await window.portalDB.getSettings();
+  APP_STATE.webAppConfig = await window.portalDB.getWebAppConfig();
   APP_STATE.posts = await window.portalDB.getPosts();
   APP_STATE.comments = await window.portalDB.getComments();
   APP_STATE.notifications = await window.portalDB.getNotifications();
@@ -163,6 +165,7 @@ async function initPortal() {
   const initialView = resolveViewFromURL();
   switchView(initialView, false);
   setupEventListeners();
+  initSightlineMotionAndScale();
   updateSimulatorCalc();
 
   await syncLiveRatesFromAPIs(false);
@@ -244,6 +247,10 @@ function switchView(viewName, updateUrl = true) {
   if (validView === 'public') {
     document.getElementById('view-public').classList.remove('hidden');
     renderPublicView();
+    requestAnimationFrame(() => {
+      updateSightlineDashboardScale();
+      updateSightlineScrollEffects();
+    });
   } else if (validView === 'admin') {
     document.getElementById('view-admin').classList.remove('hidden');
     renderAdminView();
@@ -266,36 +273,39 @@ function renderNavbarForView(viewName) {
   let ctaHtml = '';
 
   if (viewName === 'public') {
-    navBadge.innerHTML = `<span class="whitespace-nowrap px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">v${escapeHtml(s.app_version)} Android</span>`;
+    navBadge.innerHTML = `<span class="whitespace-nowrap px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-white/10 text-[#D9D9D9] border border-white/15">v${escapeHtml(s.app_version)} Android</span>`;
     
     linksHtml = `
-      <button onclick="scrollToSection('inicio', 'public')" class="whitespace-nowrap text-sm font-medium text-slate-300 hover:text-white transition">Inicio</button>
-      <button onclick="scrollToSection('funciones', 'public')" class="whitespace-nowrap text-sm font-medium text-slate-300 hover:text-white transition">Funciones</button>
-      <button onclick="scrollToSection('notificaciones-publicas', 'public')" class="whitespace-nowrap text-sm font-medium text-slate-300 hover:text-white transition">Notificaciones</button>
-      <button onclick="scrollToSection('descarga-apk', 'public')" class="whitespace-nowrap text-sm font-medium text-slate-300 hover:text-white transition">Descargar APK</button>
-      <button onclick="scrollToSection('blog-publico', 'public')" class="whitespace-nowrap text-sm font-medium text-slate-300 hover:text-white transition">Blog y Guías</button>
-      <button onclick="scrollToSection('comentarios-comunidad', 'public')" class="whitespace-nowrap text-sm font-semibold text-amber-300 hover:text-amber-200 transition flex items-center gap-1">
-        <i data-lucide="message-square-heart" class="w-3.5 h-3.5"></i>
-        <span>Comentarios</span>
+      <button onclick="scrollToSection('inicio', 'public')" aria-current="page" class="sl-nav-link">Inicio</button>
+      <button onclick="scrollToSection('funciones', 'public')" class="sl-nav-link">
+        <span>Funciones</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
       </button>
-      <button onclick="scrollToSection('instalacion', 'public')" class="whitespace-nowrap text-sm font-medium text-sky-400 hover:text-sky-300 font-semibold transition">Cómo Instalar</button>
+      <button onclick="scrollToSection('resena', 'public')" class="sl-nav-link">Comunidad</button>
+      <button onclick="scrollToSection('blog-publico', 'public')" class="sl-nav-link">Blog</button>
+      <button onclick="scrollToSection('instalacion', 'public')" class="sl-nav-link">Instalar</button>
     `;
 
     mobileLinksHtml = `
-      <button onclick="scrollToSection('inicio', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-slate-800/80">Inicio</button>
-      <button onclick="scrollToSection('funciones', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-slate-800/80">Funciones de la App</button>
-      <button onclick="scrollToSection('notificaciones-publicas', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-slate-800/80">Notificaciones y Avisos</button>
-      <button onclick="scrollToSection('descarga-apk', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-slate-800/80">Descargar APK</button>
-      <button onclick="scrollToSection('blog-publico', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-slate-800/80">Blog y Guías</button>
-      <button onclick="scrollToSection('comentarios-comunidad', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-bold text-amber-300 bg-amber-500/10">Comentarios y Sugerencias ★</button>
-      <button onclick="scrollToSection('instalacion', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-bold text-sky-300 bg-sky-500/10">Cómo Instalar y Soporte</button>
-      <a href="${escapeHtml(tgUrl)}" target="_blank" rel="noopener" class="w-full mt-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-[#0088cc] hover:bg-[#0077b5] flex items-center justify-center gap-2">
+      <button onclick="scrollToSection('inicio', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-white/[0.06]">Inicio</button>
+      <button onclick="scrollToSection('funciones', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-[#A6A6A6] hover:text-white hover:bg-white/[0.04]">Funciones de la App</button>
+      <button onclick="scrollToSection('notificaciones-publicas', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-[#A6A6A6] hover:text-white hover:bg-white/[0.04]">Notificaciones y Avisos</button>
+      <button onclick="scrollToSection('descarga-apk', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-[#A6A6A6] hover:text-white hover:bg-white/[0.04]">Descargar APK</button>
+      <button onclick="scrollToSection('blog-publico', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-[#A6A6A6] hover:text-white hover:bg-white/[0.04]">Blog y Guías</button>
+      <button onclick="scrollToSection('comentarios-comunidad', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-white/[0.06]">Comentarios y Sugerencias ★</button>
+      <button onclick="scrollToSection('instalacion', 'public')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-[#A6A6A6] hover:text-white hover:bg-white/[0.04]">Cómo Instalar y Soporte</button>
+      <a href="${escapeHtml(tgUrl)}" target="_blank" rel="noopener" class="w-full mt-2 px-4 py-2.5 rounded-full text-sm font-semibold text-black bg-white hover:opacity-90 flex items-center justify-center gap-2">
         <i data-lucide="send" class="w-4 h-4"></i>
         <span>Unirse al Telegram Oficial</span>
       </a>
     `;
 
-    ctaHtml = ``;
+    ctaHtml = `
+      <a href="${escapeHtml(tgUrl)}" target="_blank" rel="noopener" class="nav-hide-mob text-[14px] font-medium text-[#A6A6A6] hover:text-white transition px-2">Telegram</a>
+      <button type="button" onclick="openApkDownloadModal()" class="sl-btn-white rounded-[8px] px-[18px] py-[9px] text-[14px] whitespace-nowrap">
+        Descargar APK
+      </button>
+    `;
   } else if (viewName === 'admin') {
     navBadge.innerHTML = `<span class="whitespace-nowrap px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">Modo Admin</span>`;
 
@@ -408,17 +418,17 @@ function renderNotificationsUI() {
         const isUnread = !readIds.includes(n.id);
 
         return `
-          <div class="p-3.5 rounded-2xl bg-slate-900/90 border ${isUnread ? 'border-sky-500/40' : 'border-slate-800'} flex items-start gap-3">
-            <div class="w-9 h-9 rounded-xl border ${style.color} flex items-center justify-center shrink-0 mt-0.5">
+          <div class="p-3.5 rounded-2xl bg-[#141414] border ${isUnread ? 'border-white/30' : 'border-white/[0.08]'} flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl border border-white/15 bg-white/[0.06] text-white flex items-center justify-center shrink-0 mt-0.5">
               <i data-lucide="${style.icon}" class="w-4 h-4"></i>
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2 mb-0.5">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">${style.tag}</span>
-                <span class="text-[10px] text-slate-500 whitespace-nowrap">${formatDate(n.created_at)}</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-white">${style.tag}</span>
+                <span class="text-[10px] text-[#777] whitespace-nowrap">${formatDate(n.created_at)}</span>
               </div>
-              <h4 class="text-xs font-bold text-white leading-snug mb-1">${escapeHtml(n.title)}</h4>
-              <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(n.message)}</p>
+              <h4 class="text-xs font-semibold text-white leading-snug mb-1">${escapeHtml(n.title)}</h4>
+              <p class="text-xs text-[#A6A6A6] leading-relaxed">${escapeHtml(n.message)}</p>
             </div>
           </div>
         `;
@@ -429,29 +439,24 @@ function renderNotificationsUI() {
   const publicNotifGrid = document.getElementById('public-notifications-grid');
   if (publicNotifGrid) {
     if (list.length === 0) {
-      publicNotifGrid.innerHTML = `<div class="col-span-full text-center py-8 text-sm text-slate-400">No hay avisos recientes.</div>`;
+      publicNotifGrid.innerHTML = `<div class="col-span-full text-center py-8 text-sm text-[#A6A6A6]">No hay avisos recientes.</div>`;
     } else {
       publicNotifGrid.innerHTML = list.slice(0, 3).map(n => {
         const isRate = n.type === 'rate';
         const isUpdate = n.type === 'update';
-        const badgeClass = isUpdate
-          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-          : isRate
-          ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-          : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
         const badgeLabel = isUpdate ? 'Actualización APK' : isRate ? 'Tasas en Vivo' : 'Comunidad';
 
         return `
-          <div class="glass-card rounded-2xl p-5 border border-slate-800 flex flex-col justify-between">
+          <div class="glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between gap-2 mb-3">
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeClass}">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-white border border-white/15">
                   ${badgeLabel}
                 </span>
-                <span class="text-xs text-slate-400">${formatDate(n.created_at)}</span>
+                <span class="text-xs text-[#777]">${formatDate(n.created_at)}</span>
               </div>
-              <h3 class="text-base font-bold text-white mb-1.5">${escapeHtml(n.title)}</h3>
-              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">${escapeHtml(n.message)}</p>
+              <h3 class="text-base font-semibold text-white mb-1.5">${escapeHtml(n.title)}</h3>
+              <p class="text-xs sm:text-sm text-[#A6A6A6] leading-relaxed">${escapeHtml(n.message)}</p>
             </div>
           </div>
         `;
@@ -494,7 +499,30 @@ function markAllNotificationsAsRead() {
 // ============================================================================
 function renderPublicView() {
   const s = APP_STATE.settings;
+  const wa = APP_STATE.webAppConfig || { enabled: false, url: '', label: 'Abrir App Web', badge: 'iPhone / PC / Sin instalar', mode: 'both' };
   const tgUrl = s.telegram_url || 'https://t.me/+A6xwBk-NT_Y1NGRh';
+
+  const hasValidWeb = Boolean(wa.enabled && wa.url && wa.url.trim());
+  const showWeb = hasValidWeb && (wa.mode === 'both' || wa.mode === 'web');
+  const showApk = !hasValidWeb || wa.mode !== 'web';
+
+  document.querySelectorAll('.dyn-webapp-wrap').forEach(el => {
+    if (showWeb) el.classList.remove('hidden');
+    else el.classList.add('hidden');
+  });
+  document.querySelectorAll('.dyn-apk-wrap').forEach(el => {
+    if (showApk) el.classList.remove('hidden');
+    else el.classList.add('hidden');
+  });
+  document.querySelectorAll('.dyn-webapp-link').forEach(el => {
+    el.setAttribute('href', hasValidWeb ? wa.url.trim() : '#');
+  });
+  document.querySelectorAll('.dyn-webapp-label').forEach(el => {
+    el.textContent = wa.label || 'Abrir App Web';
+  });
+  document.querySelectorAll('.dyn-webapp-badge').forEach(el => {
+    el.textContent = wa.badge || 'iPhone / PC / Sin instalar';
+  });
 
   document.querySelectorAll('.dyn-app-version').forEach(el => (el.textContent = `v${s.app_version}`));
   document.querySelectorAll('.dyn-apk-size').forEach(el => (el.textContent = s.apk_size));
@@ -518,19 +546,19 @@ function renderPublicView() {
         <article class="glass-card glass-card-hover rounded-2xl p-6 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2 mb-4">
-              <span class="px-3 py-1 text-xs font-semibold rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/25">
+              <span class="px-3 py-1 text-xs font-semibold rounded-full bg-white/10 text-white border border-white/15">
                 ${escapeHtml(post.category)}
               </span>
-              <span class="text-xs text-slate-400 flex items-center gap-1">
+              <span class="text-xs text-[#8C8C8C] flex items-center gap-1">
                 <i data-lucide="clock" class="w-3.5 h-3.5"></i> ${escapeHtml(post.read_time || '3 min')}
               </span>
             </div>
-            <h3 class="text-lg font-bold text-white mb-2 leading-snug">${escapeHtml(post.title)}</h3>
-            <p class="text-sm text-slate-300 leading-relaxed mb-5">${escapeHtml(post.summary)}</p>
+            <h3 class="text-lg font-semibold text-white mb-2 leading-snug">${escapeHtml(post.title)}</h3>
+            <p class="text-sm text-[#A6A6A6] leading-relaxed mb-5">${escapeHtml(post.summary)}</p>
           </div>
-          <div class="pt-4 border-t border-slate-800/80 flex items-center justify-between">
-            <span class="text-xs text-slate-400">${formatDate(post.created_at)}</span>
-            <button onclick="openArticleModal(${post.id})" class="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-400 hover:text-sky-300 transition">
+          <div class="pt-4 border-t border-white/[0.08] flex items-center justify-between">
+            <span class="text-xs text-[#777]">${formatDate(post.created_at)}</span>
+            <button onclick="openArticleModal(${post.id})" class="inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:opacity-75 transition">
               Leer artículo <i data-lucide="arrow-right" class="w-4 h-4"></i>
             </button>
           </div>
@@ -741,42 +769,41 @@ function renderCommentsSection(containerId, isAdminMode = false) {
 
     // Botones interactivos para que otros visitantes voten de 1 a 5 estrellas este comentario
     const interactiveRatingBar = userVotedStars
-      ? `<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
+      ? `<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-semibold">
            <span>¡Calificaste este comentario con ${userVotedStars} ★!</span>
          </div>`
       : `<div class="flex flex-wrap items-center gap-1.5">
-           <span class="text-xs text-slate-400 mr-1">Dar puntaje a este comentario:</span>
+           <span class="text-xs text-[#8C8C8C] mr-1">Valorar:</span>
            ${[1, 2, 3, 4, 5].map(star => `
-             <button onclick="handleRateComment(${c.id}, ${star})" title="Calificar con ${star} estrellas" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-amber-500/25 border border-slate-700 hover:border-amber-400 text-xs font-bold text-amber-400 transition flex items-center gap-0.5">
+             <button onclick="handleRateComment(${c.id}, ${star})" title="Calificar con ${star} estrellas" class="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white hover:text-black border border-white/10 text-xs font-bold text-white transition flex items-center gap-0.5">
                <span>${star}</span><span>★</span>
              </button>
            `).join('')}
          </div>`;
 
     return `
-      <div class="glass-card rounded-2xl p-5 sm:p-6 border border-slate-800 hover:border-slate-700 transition">
+      <div class="glass-card glass-card-hover rounded-2xl p-5 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
           <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-500/30 flex items-center justify-center text-sky-300 font-extrabold text-base shrink-0">
+            <div class="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center font-bold text-sm shrink-0">
               ${escapeHtml((c.author_name || 'U')[0].toUpperCase())}
             </div>
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <h4 class="font-bold text-white text-sm sm:text-base">${escapeHtml(c.author_name)}</h4>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${bClass}">
+                <h4 class="font-semibold text-white text-sm sm:text-base">${escapeHtml(c.author_name)}</h4>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-white/15 bg-white/[0.06] text-[#D9D9D9]">
                   ${escapeHtml(c.comment_type || 'Comentario')}
                 </span>
               </div>
-              <span class="text-[11px] text-slate-500">${formatDate(c.created_at)}</span>
+              <span class="text-[11px] text-[#777]">${formatDate(c.created_at)}</span>
             </div>
           </div>
 
-          <!-- Puntaje promedio en estrellas que tiene este comentario -->
           <div class="flex items-center gap-2">
-            <div class="px-3 py-1 rounded-xl bg-slate-900/90 border border-amber-500/30 flex items-center gap-1.5">
+            <div class="px-3 py-1 rounded-xl bg-black/80 border border-white/15 flex items-center gap-1.5">
               <span class="text-sm tracking-tight">${visualStars}</span>
-              <span class="text-xs font-extrabold text-amber-300">${avg}</span>
-              <span class="text-[11px] text-slate-400">(${count} ${count === 1 ? 'voto' : 'votos'})</span>
+              <span class="text-xs font-bold text-white">${avg}</span>
+              <span class="text-[11px] text-[#8C8C8C]">(${count} ${count === 1 ? 'voto' : 'votos'})</span>
             </div>
 
             ${isAdminMode ? `
@@ -787,12 +814,11 @@ function renderCommentsSection(containerId, isAdminMode = false) {
           </div>
         </div>
 
-        <p class="text-sm text-slate-200 leading-relaxed mb-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800/90">
+        <p class="text-sm text-[#D9D9D9] leading-relaxed mb-4 bg-black/60 p-4 rounded-xl border border-white/[0.08]">
           ${escapeHtml(c.content)}
         </p>
 
-        <!-- Barra para que otros visitantes califiquen de 1 a 5 estrellas este comentario -->
-        <div class="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        <div class="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
           ${interactiveRatingBar}
         </div>
       </div>
@@ -852,9 +878,9 @@ function setSimMode(mode) {
     const btn = document.getElementById(`sim-btn-${m}`);
     if (btn) {
       if (m === mode) {
-        btn.className = 'w-full py-2 px-2 rounded-xl text-xs font-bold bg-sky-600 text-white shadow transition text-center whitespace-nowrap';
+        btn.className = 'px-3 py-1 rounded-lg text-[11px] font-bold bg-white text-black transition';
       } else {
-        btn.className = 'w-full py-2 px-2 rounded-xl text-xs font-medium bg-slate-800/90 text-slate-300 hover:bg-slate-700 transition text-center whitespace-nowrap';
+        btn.className = 'px-3 py-1 rounded-lg text-[11px] font-medium text-[#A6A6A6] hover:text-white transition';
       }
     }
   });
@@ -917,6 +943,19 @@ function renderAdminView() {
   document.getElementById('adm-apk-changelog').value = s.apk_changelog;
   const tgInput = document.getElementById('adm-telegram-url');
   if (tgInput) tgInput.value = s.telegram_url || 'https://t.me/+A6xwBk-NT_Y1NGRh';
+
+  // 2B. Poblar configuración de App Web vs App APK
+  const wa = APP_STATE.webAppConfig || { enabled: false, url: '', label: 'Abrir App Web', badge: 'iPhone / PC / Sin instalar', mode: 'both' };
+  const waEnabledEl = document.getElementById('adm-webapp-enabled');
+  const waModeEl = document.getElementById('adm-webapp-mode');
+  const waUrlEl = document.getElementById('adm-webapp-url');
+  const waLabelEl = document.getElementById('adm-webapp-label');
+  const waBadgeEl = document.getElementById('adm-webapp-badge');
+  if (waEnabledEl) waEnabledEl.checked = Boolean(wa.enabled);
+  if (waModeEl) waModeEl.value = wa.mode || 'both';
+  if (waUrlEl) waUrlEl.value = wa.url || '';
+  if (waLabelEl) waLabelEl.value = wa.label || 'Abrir App Web';
+  if (waBadgeEl) waBadgeEl.value = wa.badge || 'iPhone / PC / Sin instalar';
 
   // 3. Estado de conexión Supabase
   const supCfg = window.portalDB.getSupabaseConfig();
@@ -1199,11 +1238,25 @@ async function handleSaveSettings(e) {
 
   const res = await window.portalDB.saveSettings(updated);
   APP_STATE.settings = await window.portalDB.getSettings();
+
+  const webAppCfg = {
+    enabled: Boolean(document.getElementById('adm-webapp-enabled')?.checked),
+    mode: document.getElementById('adm-webapp-mode')?.value || 'both',
+    url: (document.getElementById('adm-webapp-url')?.value || '').trim(),
+    label: (document.getElementById('adm-webapp-label')?.value || '').trim() || 'Abrir App Web',
+    badge: (document.getElementById('adm-webapp-badge')?.value || '').trim() || 'iPhone / PC / Sin instalar'
+  };
+  if (webAppCfg.enabled && !webAppCfg.url) {
+    showToast('Agrega la URL de la App Web para activarla en el portal', 'error');
+    return;
+  }
+  APP_STATE.webAppConfig = await window.portalDB.saveWebAppConfig(webAppCfg);
+  renderPublicView();
   renderAdminView();
   showToast(
     res.source === 'supabase'
-      ? 'Enlace APK y Comunidad Telegram actualizados en Supabase Cloud'
-      : 'Enlace APK, versión y Telegram guardados correctamente',
+      ? 'APK, App Web y Telegram actualizados en Supabase Cloud'
+      : 'APK, App Web y Telegram guardados correctamente',
     'success'
   );
 }
@@ -1455,7 +1508,46 @@ function closeApkDownloadModal() {
 
 function renderApkDownloadModal() {
   const container = document.getElementById('apk-modal-mirrors-list');
+  const webAppSection = document.getElementById('modal-webapp-section');
+  const mirrorsSection = document.getElementById('apk-modal-mirrors-section');
   if (!container) return;
+
+  const wa = APP_STATE.webAppConfig || { enabled: false, url: '', label: 'Abrir App Web', badge: 'iPhone / PC / Sin instalar', mode: 'both' };
+  const hasValidWeb = Boolean(wa.enabled && wa.url && wa.url.trim());
+  const showWeb = hasValidWeb && (wa.mode === 'both' || wa.mode === 'web');
+  const showApk = !hasValidWeb || wa.mode !== 'web';
+
+  if (webAppSection) {
+    if (showWeb) {
+      webAppSection.classList.remove('hidden');
+      webAppSection.innerHTML = `
+        <div class="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C8C8C]">App Web (Sin descargar nada)</div>
+        <a href="${escapeHtml(wa.url.trim())}" target="_blank" rel="noopener" onclick="closeApkDownloadModal()" class="group w-full p-4 rounded-2xl bg-white text-black shadow-lg transition transform hover:scale-[1.01] flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-black/10 flex items-center justify-center shrink-0">
+              <i data-lucide="globe" class="w-5 h-5"></i>
+            </div>
+            <div class="text-left min-w-0">
+              <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(wa.label || 'Abrir App Web')}</div>
+              <div class="text-[11px] text-black/70 truncate">${escapeHtml(wa.badge || 'iPhone / PC / Sin instalar')}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-black text-white">Navegador</span>
+            <i data-lucide="external-link" class="w-4 h-4 transform group-hover:translate-x-1 transition"></i>
+          </div>
+        </a>
+      `;
+    } else {
+      webAppSection.classList.add('hidden');
+      webAppSection.innerHTML = '';
+    }
+  }
+
+  if (mirrorsSection) {
+    if (showApk) mirrorsSection.classList.remove('hidden');
+    else mirrorsSection.classList.add('hidden');
+  }
 
   const mirrors = APP_STATE.mirrors && APP_STATE.mirrors.length > 0
     ? APP_STATE.mirrors
@@ -1719,6 +1811,112 @@ function setupEventListeners() {
     const view = resolveViewFromURL();
     switchView(view, false);
   });
+}
+
+// ============================================================================
+// SIGHTLINE MOTION: ESCALA RESPONSIVA DEL DASHBOARD, PARALLAX Y QUOTE REVEAL
+// ============================================================================
+function updateSightlineDashboardScale() {
+  const wrap = document.getElementById('dashwrap');
+  if (!wrap) return;
+  const w = wrap.clientWidth || 1024;
+  const k = Math.min(1, w / 1024);
+  wrap.style.setProperty('--k', String(k));
+  wrap.style.height = `${Math.round(620 * k)}px`;
+}
+
+function initSightlineQuoteWords() {
+  const p = document.getElementById('words');
+  if (!p) return;
+  const raw = p.getAttribute('data-quote') || p.textContent || '';
+  const cleanPlain = raw.replace(/\*/g, '');
+  p.setAttribute('aria-label', cleanPlain);
+
+  const tokens = raw.split(/\s+/).filter(Boolean);
+  let inSerif = false;
+  const spans = tokens.map(tok => {
+    let starts = tok.startsWith('*');
+    let ends = tok.endsWith('*');
+    if (starts) inSerif = true;
+    const wordText = tok.replace(/^\*|\*$/g, '');
+    const cls = inSerif ? 'word serif' : 'word';
+    if (ends) inSerif = false;
+    return `<span class="${cls}" aria-hidden="true">${escapeHtml(wordText)}</span>`;
+  });
+  spans.push('<span class="word serif" style="color:#A6A6A6;" aria-hidden="true">”</span>');
+  p.innerHTML = spans.join('');
+}
+
+function updateSightlineScrollEffects() {
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wordsEl = document.getElementById('words');
+
+  if (reduceMotion) {
+    if (wordsEl) {
+      wordsEl.querySelectorAll('.word').forEach(s => {
+        s.style.opacity = '1';
+        s.style.color = '#FFFFFF';
+      });
+    }
+    return;
+  }
+
+  const hero = document.getElementById('inicio');
+  const copyEl = document.getElementById('hero-copy');
+  const dashEl = document.getElementById('dashwrap');
+  if (hero && APP_STATE.currentView === 'public') {
+    const r = hero.getBoundingClientRect();
+    const h = Math.max(1, r.height);
+    const t = Math.min(1, Math.max(0, -r.top / h));
+    if (copyEl) {
+      copyEl.style.transform = `translateY(${(-200 * t).toFixed(2)}px)`;
+      copyEl.style.opacity = String(1 - Math.min(1, t / 0.5));
+    }
+    if (dashEl) {
+      dashEl.style.transform = `translateY(${(-250 * t).toFixed(2)}px)`;
+    }
+  }
+
+  if (wordsEl && APP_STATE.currentView === 'public') {
+    const wr = wordsEl.getBoundingClientRect();
+    let pr = Math.min(1, Math.max(0, (window.innerHeight - wr.top) / (window.innerHeight * 0.3 + Math.max(1, wr.height))));
+    if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4) {
+      pr = 1;
+    }
+    const wordSpans = wordsEl.querySelectorAll('.word');
+    const n = Math.max(1, wordSpans.length);
+    wordSpans.forEach((span, i) => {
+      const local = Math.min(1, Math.max(0, (pr - i / n) * n));
+      span.style.opacity = String((0.2 + 0.8 * local).toFixed(3));
+      span.style.color = `hsl(0 0% ${Math.round(35 + 65 * local)}%)`;
+    });
+  }
+}
+
+function initSightlineMotionAndScale() {
+  initSightlineQuoteWords();
+  updateSightlineDashboardScale();
+  updateSightlineScrollEffects();
+
+  let rafPending = false;
+  window.addEventListener('scroll', () => {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      updateSightlineScrollEffects();
+    });
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    updateSightlineDashboardScale();
+    updateSightlineScrollEffects();
+  }, { passive: true });
+
+  const wrap = document.getElementById('dashwrap');
+  if (wrap && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => updateSightlineDashboardScale()).observe(wrap);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', initPortal);
